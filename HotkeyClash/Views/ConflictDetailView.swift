@@ -34,7 +34,12 @@ struct ConflictDetailView: View {
                 LikelyWinnerCallout(verdict: verdict)
             }
 
-            ShortcutTestCallout(conflict: conflict, tester: tester)
+            ShortcutTestCallout(
+                combo: testCombo,
+                bindings: conflict.bindings,
+                likelyWinner: conflict.likelyWinner,
+                tester: tester
+            )
 
             Divider()
 
@@ -82,7 +87,11 @@ struct ConflictDetailView: View {
     /// Set only once a live test of this conflict has named a single binding.
     /// Every hedged verdict leaves it nil, so no row gets a seal it did not earn.
     private var observedWinnerID: UUID? {
-        tester.verdict(for: conflict)?.confirmedBindingID
+        tester.verdict(for: testCombo, bindings: conflict.bindings)?.confirmedBindingID
+    }
+
+    private var testCombo: ShortcutTester.Combo {
+        ShortcutTester.Combo(keyCode: conflict.keyCode, modifiers: conflict.modifiers)
     }
 
     /// Sorted by event-stack layer so the list reads top-down in the same order

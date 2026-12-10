@@ -5,14 +5,27 @@ import SwiftUI
 /// Placement is the argument: the guess says who it thinks wins, and immediately
 /// below it is the button that finds out for real. When the two disagree, the
 /// disagreement is said out loud rather than left for the user to spot.
+///
+/// It also sits under a combo lookup (issue #6), for a shortcut the scan cannot
+/// see at all. There is no guess to check there, so `likelyWinner` is nil and the
+/// test is the only answer on offer.
 struct ShortcutTestCallout: View {
-    let conflict: Conflict
+    let combo: ShortcutTester.Combo
+    /// What the last scan knows about this combo: the conflict's bindings, or the
+    /// lookup's owners, which may be none.
+    let bindings: [HotkeyBinding]
+    /// The static guess shown above this callout, if any.
+    let likelyWinner: LikelyWinner?
     var tester: ShortcutTester
 
     /// The tester is shared across the whole panel, so anything it is holding
-    /// belongs to whichever conflict started it, not necessarily this one.
+    /// belongs to whichever combo started it, not necessarily this one.
     private var state: ShortcutTester.State {
-        tester.conflictID == conflict.id ? tester.state : .idle
+        tester.state(for: combo)
+    }
+
+    private var displayString: String {
+        ShortcutFormatter.displayString(keyCode: UInt32(combo.keyCode), modifiers: combo.modifiers)
     }
 
     var body: some View {
@@ -25,9 +38,9 @@ struct ShortcutTestCallout: View {
             case .listening(let secondsRemaining):
                 listening(secondsRemaining: secondsRemaining)
             case .finished:
-                // Always present for a finished test of this conflict; the tester
+                // Always present for a finished test of this combo; the tester
                 // builds it so the binding list below can mark the same winner.
-                if let verdict = tester.verdict(for: conflict) {
+                if let verdict = tester.verdict(for: combo, bindings: bindings) {
                     finished(verdict: verdict)
                 }
             }
@@ -48,7 +61,7 @@ struct ShortcutTestCallout: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Not sure? Watch a real keypress")
                     .scaledFont(.callout, weight: .semibold)
-                Text("HotkeyClash steps out of the way, you press \(conflict.displayString), and it reports what happened to the key.")
+                Text("HotkeyClash steps out of the way, you press \(displayString), and it reports what happened to the key.")
                     .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -56,7 +69,7 @@ struct ShortcutTestCallout: View {
 
             Spacer(minLength: 8)
 
-            Button("Test") { tester.start(for: conflict) }
+            Button("Test") { tester.start(combo) }
                 .controlSize(.small)
         }
     }
@@ -75,7 +88,7 @@ struct ShortcutTestCallout: View {
 
             Spacer(minLength: 8)
 
-            Button("Try Again") { tester.start(for: conflict) }
+            Button("Try Again") { tester.start(combo) }
                 .controlSize(.small)
         }
     }
@@ -86,7 +99,7 @@ struct ShortcutTestCallout: View {
                 .controlSize(.small)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Listening. Press \(conflict.displayString) now.")
+                Text("Listening. Press \(displayString) now.")
                     .scaledFont(.callout, weight: .semibold)
                 Text("Focus went back to the app you were in. Click into a different one first if you want to test it there. \(secondsRemaining)s left.")
                     .scaledFont(.callout)
@@ -128,7 +141,7 @@ struct ShortcutTestCallout: View {
 
             Spacer(minLength: 8)
 
-            Button("Test Again") { tester.start(for: conflict) }
+            Button("Test Again") { tester.start(combo) }
                 .controlSize(.small)
         }
     }
@@ -139,7 +152,7 @@ struct ShortcutTestCallout: View {
     /// winner than the layer heuristic predicted. That is the heuristic being
     /// wrong, and burying it would defeat the point of testing at all.
     private func disagreementNote(for verdict: ShortcutTestVerdict) -> String? {
-        guard case .likely(let predicted, _) = conflict.likelyWinner else { return nil }
+        guard case .likely(let predicted, _) = likelyWinner else { return nil }
         switch verdict {
         case .reachedApp(let binding, _) where binding.id != predicted.id:
             return "The guess above named \(predicted.ownerName). This is what actually happened."

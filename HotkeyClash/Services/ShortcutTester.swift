@@ -45,9 +45,23 @@ final class ShortcutTester {
 
     private(set) var state: State = .idle
 
-    /// Which conflict the current state belongs to, so a stale result from another
-    /// row never shows up under the one now selected.
-    private(set) var conflictID: UUID?
+    /// Which combo the current state belongs to, so a stale result from another
+    /// row never shows up under the one now selected. Keyed by combo rather than
+    /// by conflict since issue #6: a combo the scan knows nothing about, typed into
+    /// search, can be tested too, and it has no conflict to hang the state on.
+    private(set) var testedCombo: Combo?
+
+    /// A key combo as the tester identifies it. Globe stays in, so Globe+E and a
+    /// plain E never share a result even though the taps cannot tell them apart.
+    struct Combo: Equatable {
+        let keyCode: UInt16
+        let modifiers: NSEvent.ModifierFlags
+
+        init(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+            self.keyCode = keyCode
+            self.modifiers = modifiers.intersection([.command, .option, .shift, .control, .function])
+        }
+    }
 
     /// The app to hand focus back to while the test runs. HotkeyClash being
     /// frontmost would poison the result: menu shortcuts fire for whoever is in
@@ -106,9 +120,9 @@ final class ShortcutTester {
 
     // MARK: - Running a test
 
-    func start(for conflict: Conflict) {
+    func start(_ combo: Combo) {
         teardown()
-        conflictID = conflict.id
+        testedCombo = combo
 
         // The taps are the same privilege the scan already asked for, so in
         // practice this only bites someone who revoked it since launch.
@@ -122,8 +136,8 @@ final class ShortcutTester {
             return
         }
 
-        expectedKeyCode = conflict.keyCode
-        expectedModifiers = conflict.modifiers.intersection([.command, .option, .shift, .control])
+        expectedKeyCode = combo.keyCode
+        expectedModifiers = combo.modifiers.intersection([.command, .option, .shift, .control])
         pendingPress = nil
         state = .listening(secondsRemaining: Self.listenWindow)
         onListeningChanged(true)
@@ -136,7 +150,7 @@ final class ShortcutTester {
     func cancel() {
         teardown()
         state = .idle
-        conflictID = nil
+        testedCombo = nil
     }
 
     /// Called when the user navigates to another conflict. A test still listening
@@ -147,16 +161,22 @@ final class ShortcutTester {
         if case .listening = state { cancel() }
     }
 
-    /// The verdict for a finished test of `conflict`, or nil when no test of this
-    /// conflict has produced one. Built here so the callout and the binding list
-    /// read the same verdict rather than each deriving their own.
-    func verdict(for conflict: Conflict) -> ShortcutTestVerdict? {
-        guard conflictID == conflict.id, case .finished(let result) = state else { return nil }
+    /// What the tester is doing for `combo`. Anything it holds for a different
+    /// combo reads as idle here.
+    func state(for combo: Combo) -> State {
+        testedCombo == combo ? state : .idle
+    }
+
+    /// The verdict for a finished test of `combo`, read against `bindings`, or nil
+    /// when no test of this combo has produced one. Built here so the callout and
+    /// the binding list read the same verdict rather than each deriving their own.
+    func verdict(for combo: Combo, bindings: [HotkeyBinding]) -> ShortcutTestVerdict? {
+        guard testedCombo == combo, case .finished(let result) = state else { return nil }
         return ShortcutTestVerdict.evaluate(
             result: result,
-            bindings: conflict.bindings,
-            expectedKeyCode: conflict.keyCode,
-            expectedModifiers: conflict.modifiers
+            bindings: bindings,
+            expectedKeyCode: combo.keyCode,
+            expectedModifiers: combo.modifiers
         )
     }
 

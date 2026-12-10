@@ -178,8 +178,10 @@ struct ConflictListView: View {
                     // The query is a shortcut, so answer it: who owns it, or that
                     // it is free. Runs once per debounced query, over one flat list.
                     ComboLookupView(
-                        displayString: ShortcutFormatter.displayString(keyCode: UInt32(combo.keyCode), modifiers: combo.modifiers),
-                        owners: ComboLookup.owners(keyCode: combo.keyCode, modifiers: combo.modifiers, in: scanner.allBindings)
+                        keyCode: combo.keyCode,
+                        modifiers: combo.modifiers,
+                        owners: ComboLookup.owners(keyCode: combo.keyCode, modifiers: combo.modifiers, in: scanner.allBindings),
+                        tester: tester
                     )
                 } else {
                     // The stock search placeholder says "no results" and leaves the
