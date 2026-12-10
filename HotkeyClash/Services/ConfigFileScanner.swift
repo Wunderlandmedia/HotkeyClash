@@ -82,10 +82,12 @@ final class ConfigFileScanner {
                       let keyCode = karabinerKeyMap[keyCodeName] else { continue }
 
                 var modifiers: NSEvent.ModifierFlags = []
+                var mandatory: [String] = []
 
                 if let modsDict = from["modifiers"] as? [String: Any] {
-                    if let mandatory = modsDict["mandatory"] as? [String] {
-                        for mod in mandatory {
+                    if let names = modsDict["mandatory"] as? [String] {
+                        mandatory = names
+                        for mod in names {
                             modifiers.formUnion(karabinerModifier(mod))
                         }
                     }
@@ -97,7 +99,11 @@ final class ConfigFileScanner {
                     ownerName: "Karabiner-Elements",
                     ownerBundleID: "org.pqrs.Karabiner-Elements",
                     action: ruleDescription,
-                    source: .configFile
+                    source: .configFile,
+                    // The flags above fold left and right together for grouping;
+                    // the sides ride along so the detector can tell a
+                    // right-Command rule from a left-Command one (issue #17).
+                    sides: ModifierSides(karabinerMandatory: mandatory)
                 )
                 bindings.append(binding)
             }

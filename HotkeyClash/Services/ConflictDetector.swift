@@ -21,11 +21,19 @@ enum ConflictDetector {
         for (_, groupBindings) in groups {
             guard groupBindings.count >= 2 else { continue }
 
-            let first = groupBindings[0]
+            // Sharing a combo is not quite enough. Karabiner rules that insist on
+            // opposite modifier sides land in the same group but can never fire on
+            // the same press, so a binding only stays if it overlaps someone else.
+            let clashing = groupBindings.filter { binding in
+                groupBindings.contains { $0.id != binding.id && $0.canOverlap(binding) }
+            }
+            guard clashing.count >= 2 else { continue }
+
+            let first = clashing[0]
             let conflict = Conflict(
                 keyCode: first.keyCode,
                 modifiers: first.normalizedModifiers,
-                bindings: groupBindings
+                bindings: clashing
             )
             conflicts.append(conflict)
         }

@@ -13,6 +13,10 @@ nonisolated struct HotkeyBinding: Identifiable, Hashable {
     let ownerBundleID: String?
     let action: String
     let source: BindingSource
+    /// The physical side of each modifier this binding requires, for the one
+    /// source that records it (Karabiner). Nil means "either side", which is how
+    /// every other tool behaves. See `ModifierSides`.
+    let sides: ModifierSides?
 
     enum BindingSource: String, CaseIterable {
         case menuBar
@@ -38,7 +42,8 @@ nonisolated struct HotkeyBinding: Identifiable, Hashable {
         ownerName: String,
         ownerBundleID: String? = nil,
         action: String,
-        source: BindingSource
+        source: BindingSource,
+        sides: ModifierSides? = nil
     ) {
         self.id = UUID()
         self.keyCode = keyCode
@@ -47,6 +52,14 @@ nonisolated struct HotkeyBinding: Identifiable, Hashable {
         self.ownerBundleID = ownerBundleID
         self.action = action
         self.source = source
+        self.sides = sides
+    }
+
+    /// Whether this binding and `other`, already known to share a combo, could
+    /// both fire on the same press. Only side information can rule that out.
+    func canOverlap(_ other: HotkeyBinding) -> Bool {
+        guard let sides, let otherSides = other.sides else { return true }
+        return sides.canOverlap(otherSides)
     }
 
     /// Strips device-specific flags, keeping the four standard modifiers plus Globe.
